@@ -1,4 +1,5 @@
 from pathlib import Path
+import hashlib
 
 import numpy as np
 from mne import read_epochs, get_montage_volume_labels
@@ -78,6 +79,73 @@ def _collapse_hierarchical_event_id(events, event_id):
     return new_events, new_event_id
 
 
+def build_output_path(results_root, category, patient, task, description,
+                      datatype, suffix, decode_tw, phoneme_idx,
+                      other_subjects=[], tw_epoch=None, output_suffix=""):
+    """Construct a BIDSPath for saving decoding results."""
+    phase = ('Perception' if 'perception' in description.lower()
+             else 'Production')
+
+    if 'zscore' in description.lower():
+        norm_type = 'Zscore'
+    elif 'meansub' in description.lower():
+        norm_type = 'MeanSub'
+    else:
+        norm_type = 'raw'
+
+    def tw_str(tw):
+        fmt = ['pre' if tw[0] < 0 else 'post',
+                'pre' if tw[1] < 0 else 'post']
+        return f"[{fmt[0]}{abs(tw[0]):.2g},{fmt[1]}{abs(tw[1]):.2g}]"
+
+    sig_str = 'sig' if 'sig' in datatype else 'all'
+
+    phoneme_suffix = ('pAll' if phoneme_idx == -1
+                      else f'p{phoneme_idx}')
+
+    band = format_band_str(suffix)
+
+    desc = f"{band}({phase})({norm_type})"
+    if tw_epoch is not None:
+        desc += f"(alignTW{tw_str(tw_epoch)})"
+    desc += f"(decTW{tw_str(decode_tw)})({sig_str}Channel)"
+    pt_str = _create_pt_token(','.join(other_subjects))
+    if pt_str:
+        desc += f"(pool[{pt_str}])"
+    if output_suffix is not None and output_suffix != '':
+        desc += f"({output_suffix})"
+
+    outpath = BIDSPath(
+        root=results_root,
+        subject=patient,
+        task=task,
+        datatype=category,
+        description=desc,
+        suffix=phoneme_suffix,
+        extension='.h5',
+        check=False,
+    )
+    return outpath
+
+
+def _create_pt_token(pts_str: str | list[str]) -> str:
+    """Short, stable hash of a cohort string for use in filenames.
+
+    A ``pts[...]`` list can contain dozens of patients, which overruns the OS
+    filename-length limit. We hash it to a fixed-length token and store the
+    full patient list as metadata inside the result file instead.
+    """
+    if isinstance(pts_str, list):
+        pts_str = ','.join(pts_str)
+    elif not isinstance(pts_str, str):
+        raise TypeError(f'pts_str must be str or list[str], got {type(pts_str)}')
+
+    if not pts_str:
+        return ''
+
+    return hashlib.sha1(pts_str.encode()).hexdigest()[:12]
+
+
 class PhonemeDatasetBIDS:
     """Load phoneme-level epoch data from a BIDS derivatives directory.
 
@@ -102,7 +170,7 @@ class PhonemeDatasetBIDS:
     """
 
     def __init__(self, bidsRoot, subject, phonemeIdx, nPhons=3,
-                 tw=None, nan_bad_chans=False, elec_roi=None,
+                 tw=None, nan_bad_chans=False, elec_roi=None, roi_mode='include', 
                  recon_dir=RECON_DIR, **kwargs):
         self.bidsRoot = Path(bidsRoot).expanduser()
         self.subject = subject
@@ -111,6 +179,7 @@ class PhonemeDatasetBIDS:
         self.tw = tw if tw is not None else [None, None]
         self.nan_bad_chans = nan_bad_chans
         self.elec_roi = set(elec_roi) if elec_roi is not None else None
+        self.roi_mode = roi_mode
         self.recon_dir = Path(recon_dir).expanduser()
         
         suffix = kwargs.pop('suffix', None)
@@ -120,12 +189,12 @@ class PhonemeDatasetBIDS:
         self._bids_kwargs = kwargs
 
         self.data, self.labels = self._load_data(nan_bad_chans=nan_bad_chans,
-                                                 elec_roi=self.elec_roi)
+                                                 elec_roi=self.elec_roi, roi_mode=self.roi_mode)
 
     def get_data(self):
         return self.data, self.labels
 
-    def _load_one_band(self, sfx, nan_bad_chans=False, elec_roi=None):
+    def _load_one_band(self, sfx, nan_bad_chans=False, elec_roi=None, roi_mode='include'):
         bids_path = BIDSPath(
             root=self.bidsRoot,
             subject=self.subject,
@@ -144,7 +213,7 @@ class PhonemeDatasetBIDS:
         epochs = read_epochs(data_path, preload=True)
 
         if elec_roi is not None:
-            roi_picks = self._get_roi_picks(epochs, elec_roi)
+            roi_picks = self._get_roi_picks(epochs, elec_roi, roi_mode)
             if not roi_picks:
                 print(f"Warning: No electrodes found in ROIs {elec_roi} for "
                       f"subject {self.subject}. Returning empty data.")
@@ -163,9 +232,9 @@ class PhonemeDatasetBIDS:
 
         return epochs
 
-    def _get_roi_picks(self, epochs, rois):
+    def _get_roi_picks(self, epochs, rois, roi_mode='include'):
         elec_labels = self._get_elec_labels(epochs)
-        roi_picks = self._get_roi_picks_from_labels(elec_labels, rois)
+        roi_picks = self._get_roi_picks_from_labels(elec_labels, rois, roi_mode)
         return roi_picks
 
     def _get_elec_labels(self, epochs):
@@ -185,14 +254,23 @@ class PhonemeDatasetBIDS:
 
         return labels
 
-    def _get_roi_picks_from_labels(self, elec_labels, rois):
-        return [
+    def _get_roi_picks_from_labels(self, elec_labels, rois, roi_mode='include'):
+        if roi_mode == 'include':
+            return [
                 ch_name
                 for ch_name, roi_list in elec_labels.items()
                 if rois.intersection(roi_list)
             ]
+        elif roi_mode == 'exclude':
+            return [
+                ch_name
+                for ch_name, roi_list in elec_labels.items()
+                if not rois.intersection(roi_list)
+            ]
+        else:
+            raise ValueError("roi_mode must be either 'include' or 'exclude'")
 
-    def _load_data(self, nan_bad_chans=False, elec_roi=None):
+    def _load_data(self, nan_bad_chans=False, elec_roi=None, roi_mode='include'):
         feats_per_band = []
         labels_ref = None
         ch_names_ref = None
@@ -200,7 +278,7 @@ class PhonemeDatasetBIDS:
         label_dict_ref = None
 
         for band_idx, sfx in enumerate(self.suffixes):
-            data = self._load_one_band(sfx, nan_bad_chans, elec_roi)
+            data = self._load_one_band(sfx, nan_bad_chans, elec_roi, roi_mode)
             t_data = data.times
 
             if band_idx == 0:

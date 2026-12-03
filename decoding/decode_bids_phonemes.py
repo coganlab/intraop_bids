@@ -4,6 +4,7 @@ import logging
 import hydra
 from omegaconf import DictConfig, OmegaConf
 from pathlib import Path
+import numpy as np
 from sklearn.svm import SVC
 from sklearn.pipeline import make_pipeline
 from sklearn.decomposition import PCA
@@ -11,7 +12,7 @@ from mne_bids import BIDSPath
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from utils.dataset import PhonemeDatasetBIDS, format_band_str
+from utils.dataset import PhonemeDatasetBIDS, build_output_path
 from utils.decoders import DimRedReshape, NaNImputer3D, decodeResultsBIDS
 
 logging.basicConfig(
@@ -22,48 +23,87 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
+PS2ARPA = {
+    'a': 'AA', 'ae': 'EH', 'i': 'IY', 'u': 'UW',
+    'b': 'B', 'p': 'P', 'v': 'V', 'g': 'G', 'k': 'K',
+    'UH': 'UW', 'AE': 'EH'
+}
+# TARGET_EVENT_ID = {
+#     'AA': 1, 'AE': 2, 'AH': 3, 'AO': 4, 'AY': 5, 'B': 6, 'D': 7,
+#     'EH': 8, 'EY': 9, 'F': 10, 'G': 11, 'HH': 12, 'IH': 13,
+#     'IY': 14, 'JH': 15, 'K': 16, 'L': 17, 'M': 18, 'N': 19,
+#     'OW': 20, 'P': 21, 'R': 22, 'S': 23, 'T': 24, 'UW': 25,
+#     'V': 26, 'W': 27, 'Z': 28,
+# }
 
-def build_output_path(cfg, twEpoch, results_root, output_suffix=None):
-    """Construct a BIDSPath for saving decoding results."""
-    description = cfg.description
-    phase = ('Perception' if 'perception' in description.lower()
-             else 'Production')
-    band = format_band_str(cfg.suffix)
+PHONEMES = (
+    # Bilabial
+    'P', 'B', 'M',
+    # Labiodental
+    'F', 'V',
+    # Dental
+    'TH', 'DH',
+    # Alveolar
+    'T', 'D', 'N',
+    'S', 'Z',
+    # Postalveolar
+    'CH', 'JH',
+    'SH', 'ZH',
+    # Velar
+    'NG', 'K', 'G',
+    # Palatal
+    'Y',
+    # Alveolar / postalveolar approximants
+    'L', 'R',
+    # Labial-velar
+    'W',
+    # Glottal
+    'HH',
+    # Front vowels (high -> low)
+    'IY', 'IH', 'EY', 'EH', 'AE',
+    # Central vowels
+    'AH', 'ER',
+    # Back vowels (high -> low)
+    'UW', 'UH', 'OW', 'AO', 'AA',
+    # Diphthongs
+    'AY', 'AW', 'OY',
+)
 
-    if 'zscore' in description.lower():
-        norm_type = 'Zscore'
-    elif 'meansub' in description.lower():
-        norm_type = 'MeanSub'
-    else:
-        norm_type = 'raw'
+PHONEME_TO_EVENT = {
+    phoneme: i
+    for i, phoneme in enumerate(PHONEMES, start=1)
+}
 
-    tw_fmt = ['pre' if twEpoch[0] < 0 else 'post',
-              'pre' if twEpoch[1] < 0 else 'post']
-    tw_str = (f"[{tw_fmt[0]}{abs(twEpoch[0]):.2g},"
-              f"{tw_fmt[1]}{abs(twEpoch[1]):.2g}]")
+EVENT_TO_PHONEME = {
+    event: phoneme
+    for phoneme, event in PHONEME_TO_EVENT.items()
+}
 
-    sig_str = 'sig' if 'sig' in cfg.datatype else 'all'
 
-    datatype_str = 'decode(production)(patientSpecific)'
-    if cfg.compute_chance:
-        datatype_str += '(chance)'
+def load_data(bids_root, patient, phoneme_idx, n_phons, tw,
+              elec_roi=None, nan_bad_chans=True,
+              description=None, suffix=None, extension=None,
+              task='phonemes', datatype='ieeg'):
+    dataset = PhonemeDatasetBIDS(
+        bids_root, patient, phoneme_idx, n_phons, tw,
+        elec_roi=elec_roi, nan_bad_chans=nan_bad_chans,
+        description=description, suffix=suffix,
+        extension=extension, task=task, datatype=datatype)
+    X, y = dataset.get_data()
+    logger.info(f'Loaded data: X={X.shape}, y={y.shape}, '
+                f'tw={dataset.twEpoch}')
 
-    phoneme_suffix = ('pAll' if cfg.phoneme_idx == -1
-                      else f'p{cfg.phoneme_idx}')
+    y = map_labels(y, dataset.label_dict)
 
-    desc = (f"{band}({phase})({norm_type})(tw{tw_str})({sig_str}Channel)")
-    if output_suffix is not None:
-        desc += f"({output_suffix})"
-    outpath = BIDSPath(
-        root=results_root,
-        subject=cfg.patient,
-        datatype=datatype_str,
-        description=desc,
-        suffix=phoneme_suffix,
-        extension='.h5',
-        check=False,
-    )
-    return outpath
+    return X, y, dataset.twEpoch
+
+
+def map_labels(y, label_dict):
+    label_phons = [label_dict[lab] for lab in y]
+    label_phons = [PS2ARPA.get(p, p) for p in label_phons]
+    y = np.array([PHONEME_TO_EVENT[str(p).strip()] for p in label_phons])
+
+    return y
 
 
 def get_ctx_rois(roi, hemi=None, roi_dict=None):
@@ -96,18 +136,27 @@ def main(cfg: DictConfig) -> None:
           if cfg.time_window is not None else [None, None])
 
     # get ROI labels
-    rois = get_ctx_rois(cfg.roi, cfg.hemi, cfg.roi_dict)
-    logger.info(f'Target ROI: specified {cfg.roi}, resolved {rois}')
+    if cfg.roi is not None:
+        rois = get_ctx_rois(cfg.roi, cfg.hemi, cfg.roi_dict)
+        logger.info(f'Target ROI: specified {cfg.roi}, resolved {rois}')
+    else:
+        rois = None
+        logger.info('No ROI specified.')
 
     logger.info(f'Loading data for subject {cfg.patient}...')
-    dataset = PhonemeDatasetBIDS(
+    # dataset = PhonemeDatasetBIDS(
+    #     bids_root, cfg.patient, cfg.phoneme_idx, cfg.n_phons, tw,
+    #     elec_roi=rois, nan_bad_chans=True,
+    #     description=cfg.description, suffix=cfg.suffix,
+    #     extension=cfg.extension, task=cfg.task, datatype=cfg.datatype)
+    # X, y = dataset.get_data()
+    X, y, tw = load_data(
         bids_root, cfg.patient, cfg.phoneme_idx, cfg.n_phons, tw,
         elec_roi=rois, nan_bad_chans=True,
         description=cfg.description, suffix=cfg.suffix,
         extension=cfg.extension, task=cfg.task, datatype=cfg.datatype)
-    X, y = dataset.get_data()
     logger.info(f'Loaded data: X={X.shape}, y={y.shape}, '
-                f'tw={dataset.twEpoch}')
+                f'tw={tw}')
 
     imputer = NaNImputer3D()
     pca = DimRedReshape(PCA, n_components=cfg.pca_variance)
@@ -125,7 +174,13 @@ def main(cfg: DictConfig) -> None:
     else:
         results_root = bids_root.parent / 'decoding'
 
-    outpath = build_output_path(cfg, dataset.twEpoch, results_root, cfg.output_suffix)
+    descriptor = 'decode(patientSpecific)'
+    if cfg.compute_chance:
+        descriptor += '(chance)'
+    outpath = build_output_path(
+                    results_root, descriptor, cfg.patient,
+                    cfg.task, cfg.description, cfg.datatype, cfg.suffix, tw,
+                    cfg.phoneme_idx, output_suffix=cfg.output_suffix)
     outpath.mkdir(exist_ok=True)
     logger.info(f'Saving results to {outpath.fpath}')
     decoder.save_results(outpath.fpath, overwrite=True)

@@ -16,13 +16,9 @@ from tqdm import tqdm
 from joblib import Parallel, delayed
 from mne_bids import BIDSPath
 
-# sys.path.insert(0, str(Path(__file__).resolve().parent))
-
-from utils.dataset import PhonemeDatasetBIDS, format_band_str
+from utils.dataset import PhonemeDatasetBIDS, build_output_path
 from utils.decoders import DimRedReshape, NaNImputer3D, decodeResultsBIDS
-from utils.alignment import AlignCCA
-from utils.crossPt_decoders import (crossPtDecoder_sepDimRed,
-                                    crossPtDecoder_twSepAlign)
+
 
 logging.basicConfig(
     level=logging.INFO,
@@ -33,15 +29,59 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 PS2ARPA = {
-    'a': 'AA', 'ae': 'EH', 'i': 'IY', 'u': 'UH',
+    'a': 'AA', 'ae': 'EH', 'i': 'IY', 'u': 'UW',
     'b': 'B', 'p': 'P', 'v': 'V', 'g': 'G', 'k': 'K',
+    'UH': 'UW', 'AE': 'EH'
 }
-TARGET_EVENT_ID = {
-    'AA': 1, 'AE': 2, 'AH': 3, 'AO': 4, 'AY': 5, 'B': 6, 'D': 7,
-    'EH': 8, 'EY': 9, 'F': 10, 'G': 11, 'HH': 12, 'IH': 13,
-    'IY': 14, 'JH': 15, 'K': 16, 'L': 17, 'M': 18, 'N': 19,
-    'OW': 20, 'P': 21, 'R': 22, 'S': 23, 'T': 24, 'UH': 25,
-    'V': 26, 'W': 27, 'Z': 28,
+# TARGET_EVENT_ID = {
+#     'AA': 1, 'AE': 2, 'AH': 3, 'AO': 4, 'AY': 5, 'B': 6, 'D': 7,
+#     'EH': 8, 'EY': 9, 'F': 10, 'G': 11, 'HH': 12, 'IH': 13,
+#     'IY': 14, 'JH': 15, 'K': 16, 'L': 17, 'M': 18, 'N': 19,
+#     'OW': 20, 'P': 21, 'R': 22, 'S': 23, 'T': 24, 'UW': 25,
+#     'V': 26, 'W': 27, 'Z': 28,
+# }
+
+PHONEMES = (
+    # Bilabial
+    'P', 'B', 'M',
+    # Labiodental
+    'F', 'V',
+    # Dental
+    'TH', 'DH',
+    # Alveolar
+    'T', 'D', 'N',
+    'S', 'Z',
+    # Postalveolar
+    'CH', 'JH',
+    'SH', 'ZH',
+    # Velar
+    'NG', 'K', 'G',
+    # Palatal
+    'Y',
+    # Alveolar / postalveolar approximants
+    'L', 'R',
+    # Labial-velar
+    'W',
+    # Glottal
+    'HH',
+    # Front vowels (high -> low)
+    'IY', 'IH', 'EY', 'EH', 'AE',
+    # Central vowels
+    'AH', 'ER',
+    # Back vowels (high -> low)
+    'UW', 'UH', 'OW', 'AO', 'AA',
+    # Diphthongs
+    'AY', 'AW', 'OY',
+)
+
+PHONEME_TO_EVENT = {
+    phoneme: i
+    for i, phoneme in enumerate(PHONEMES, start=1)
+}
+
+EVENT_TO_PHONEME = {
+    event: phoneme
+    for phoneme, event in PHONEME_TO_EVENT.items()
 }
 
 
@@ -160,7 +200,7 @@ def load_subject_data(bids_root, subject, phoneme_idx, n_phons=3,
 
     label_phons = [dataset.label_dict[lab] for lab in y]
     label_phons = [PS2ARPA.get(p, p) for p in label_phons]
-    y = np.array([TARGET_EVENT_ID[p] for p in label_phons])
+    y = np.array([PHONEME_TO_EVENT[p] for p in label_phons])
 
     return X, y, dataset.twEpoch
 
@@ -186,52 +226,6 @@ def load_align_data(bids_root, subject, phoneme_idx, tw=None, elec_rois=None,
     #     y_align = np.tile(y_align, (n_phons, 1)).T.flatten()
 
     return X, y, y_align, tw_epoch
-
-
-def build_output_path(cfg, tw_epoch, roi, results_root, output_suffix=None):
-    """Construct a BIDSPath for saving cross-patient decoding results."""
-    description = cfg.description
-    phase = ('Perception' if 'perception' in description.lower()
-             else 'Production')
-
-    if 'zscore' in description.lower():
-        norm_type = 'Zscore'
-    elif 'meansub' in description.lower():
-        norm_type = 'MeanSub'
-    else:
-        norm_type = 'raw'
-
-    def tw_str(tw):
-        fmt = ['pre' if tw[0] < 0 else 'post',
-               'pre' if tw[1] < 0 else 'post']
-        return f"[{fmt[0]}{abs(tw[0]):.2g},{fmt[1]}{abs(tw[1]):.2g}]"
-
-    sig_str = 'sig' if 'sig' in cfg.datatype else 'all'
-
-    datatype_str = 'decode(production)(patientSpecific)'
-    if cfg.compute_chance:
-        datatype_str += '(chance)'
-
-    phoneme_suffix = ('pAll' if cfg.phoneme_idx == -1
-                      else f'p{cfg.phoneme_idx}')
-
-    band = format_band_str(cfg.suffix)
-
-    desc = (f"{band}({phase})({norm_type})(tw{tw_str(tw_epoch)})"
-            f"({sig_str}Channel)")
-    if output_suffix is not None:
-        desc += f"({output_suffix})"
-    outpath = BIDSPath(
-        root=results_root,
-        subject=roi,
-        task=cfg.task,
-        datatype=datatype_str,
-        description=desc,
-        suffix=phoneme_suffix,
-        extension='.h5',
-        check=False,
-    )
-    return outpath
 
 
 def get_ctx_rois(roi, hemi=None, roi_dict=None):
@@ -295,8 +289,10 @@ def main(cfg: DictConfig) -> None:
     else:
         results_root = bids_root.parent / 'decoding(crossROI)'
 
-    outpath = build_output_path(cfg, tw_epoch, cfg.roi, results_root,
-                                cfg.output_suffix)
+    outpath = build_output_path(
+                results_root, 'decode(ROI)', cfg.roi, cfg.task,
+                cfg.description, cfg.datatype, cfg.suffix, tw, cfg.phoneme_idx,
+                output_suffix=cfg.output_suffix)
     outpath.mkdir(exist_ok=True)
     logger.info(f'Saving results to {outpath.fpath}')
     decoder.save_results(outpath.fpath, overwrite=True)

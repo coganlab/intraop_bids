@@ -51,28 +51,56 @@ class crossPtDecoder_sepDimRed(crossPtDecoder):
         self.n_comp = n_comp
         self.tar_in_train = tar_in_train
 
-    def preprocess_train(self, X, y, **kwargs):
-        cross_pt_trials = [x.shape[0] for x, _, _ in self.cross_pt_data]
-        X_cross_r = [x.reshape(-1, x.shape[-1]) for x, _, _ in
-                     self.cross_pt_data]
-        X_tar_r = X.reshape(-1, X.shape[-1])
-        X_cross_dr = [self.dim_red(n_components=self.n_comp).fit_transform(x)
-                      for x in X_cross_r]
+        self.cross_pt_cache = None
+        self.tar_dr = None
 
+    def build_cross_patient_cache(self):
+        """Precompute PCA-reduced cross-patient features once."""
+        if self.cross_pt_cache is not None:
+            return self.cross_pt_cache
+
+        cache = {}
+        for i, (X, _, _) in enumerate(self.cross_pt_data):
+            # impute nans in data with channel means
+            fill_means, fill_stds = compute_fill_values(X)
+            X = impute_nans(X, fill_means, fill_stds, noise_scale=0.1)
+
+            X_r = X.reshape(-1, X.shape[-1])
+
+            pca = self.dim_red(n_components=self.n_comp).fit(X_r)
+            X_dr = pca.transform(X_r)
+            X_dr = X_dr.reshape(X.shape[0], -1, X_dr.shape[-1])
+
+            cache[i] = {
+                "pca": pca,
+                "X_dr": X_dr,
+            }
+        self.cross_pt_cache = cache
+        return cache
+
+    def preprocess_train(self, X, y, **kwargs):
+        cache = self.build_cross_patient_cache()
+        cross_pt_trials = [x.shape[0] for x, _, _ in self.cross_pt_data]
+
+        # impute nans in data with channel means
+        self.fill_means, self.channel_stds = compute_fill_values(X)
+        X = impute_nans(X, self.fill_means, self.channel_stds, noise_scale=0.1)
+
+        X_tar_r = X.reshape(-1, X.shape[-1])
         tar_dr = self.dim_red(n_components=self.n_comp)
         X_tar_dr = tar_dr.fit_transform(X_tar_r)
         self.tar_dr = tar_dr
 
+        X_cross_dr = [info["X_dr"] for info in cache.values()]
+
         lat_dims = [X_tar_dr.shape[-1]] + [x.shape[-1] for x in X_cross_dr]
         self.common_dim = min(lat_dims)
         X_tar_dr = X_tar_dr[:, :self.common_dim]
-        X_cross_dr = [x[:, :self.common_dim] for x in X_cross_dr]
+        X_cross_dr = [x[:, :, :self.common_dim] for x in X_cross_dr]
 
-        X_cross_dr = [x.reshape(cross_pt_trials[i], -1, x.shape[-1]) for i, x
-                      in enumerate(X_cross_dr)]
-        X_cross_dr = [x.reshape(x.shape[0], -1) for x in X_cross_dr]
         X_tar_dr = X_tar_dr.reshape(X.shape[0], -1)
-
+        X_cross_dr = [x.reshape(x.shape[0], -1) for x in X_cross_dr]
+        
         if self.tar_in_train:
             X_pool = np.vstack([X_tar_dr] + X_cross_dr)
             y_pool = np.hstack([y] + [y for _, y, _ in self.cross_pt_data])
@@ -82,6 +110,10 @@ class crossPtDecoder_sepDimRed(crossPtDecoder):
         return X_pool, y_pool
 
     def preprocess_test(self, X):
+        # imput test nans with test set means
+        self.fill_means, self.channel_stds = compute_fill_values(X)
+        X = impute_nans(X, self.fill_means, self.channel_stds, noise_scale=0.1)
+
         X_r = X.reshape(-1, X.shape[-1])
         X_dr = self.tar_dr.transform(X_r)
         X_dr = X_dr[:, :self.common_dim]
@@ -339,7 +371,7 @@ class crossPtDecoder_twSepAlign(crossPtDecoder):
         return X_pool, y_pool
 
     def preprocess_test(self, X):
-        # imput test nans with training means
+        # imput test nans with test set means
         self.fill_means, self.channel_stds = compute_fill_values(X)
         X = impute_nans(X, self.fill_means, self.channel_stds, noise_scale=0.1)
 
