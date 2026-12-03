@@ -31,24 +31,28 @@ bids_root="/hpc/home/zms14/cworkspace/BIDS-1.4_Phoneme_sequencing/BIDS/derivativ
 phonemeIdx=(-1)
 n_phons=3
 
+# rois=("SMC")
 # rois=("SMC" "Auditory")
-# rois=("SMC" "Auditory" "PosteriorTemporal" "VentralTemporal" "AnteriorTemporal"
+rois=("SMC" "Auditory" "PosteriorTemporal" "VentralTemporal" "AnteriorTemporal"
+      "InferiorFrontal" "PremotorFrontal" "Orbitofrontal" "InferiorParietal"
+      "SuperiorParietal" "Insula" "Cingulate" "Occipital")
+# rois=("Auditory" "PosteriorTemporal" "VentralTemporal" "AnteriorTemporal"
 #       "InferiorFrontal" "PremotorFrontal" "Orbitofrontal" "InferiorParietal"
 #       "SuperiorParietal" "Insula" "Cingulate" "Occipital")
-rois=("SMC" "Auditory" "PosteriorTemporal" "Orbitofrontal" "Insula" "Cingulate" "Occipital")
+# rois=("SMC" "Auditory" "PosteriorTemporal" "Orbitofrontal" "Insula" "Cingulate" "Occipital")
 # rois=("PosteriorTemporal" "VentralTemporal" "AnteriorTemporal"
 #       "InferiorFrontal" "PremotorFrontal" "InferiorParietal"
 #       "SuperiorParietal")
 
 nFolds=20
 nIter=50
-chance=false
-# chance=true
+# chance=false
+chance=true
 twMin=-0.5
 twMax=0.5
 
-task_periods=("production" "perception")
-# task_periods=("production")
+# task_periods=("production" "perception")
+task_periods=("production")
 # task_periods=("perception")
 # norm_type="MeanSub"
 norm_type="Zscore"

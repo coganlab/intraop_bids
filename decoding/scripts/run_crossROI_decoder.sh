@@ -19,6 +19,7 @@ TAR_SUBJECTs=""
 SRC_ROI=""
 SRC_SUBJECTs=""
 BIDS_ROOT="/hpc/home/zms14/cworkspace/BIDS_1.0_Lexical_µECoG/BIDS/derivatives/epoch(phonemeLevel)(CAR)"
+ALIGNMENT_METHOD="cca"
 TASK="lexical"
 PHONEME_IDX=-1
 POOL_TASK="all"
@@ -34,13 +35,14 @@ RANDOM_DATA=false
 TAR_IN_TRAIN=true
 OUTPUT_SUFFIX=""
 
-while getopts r:s:c:j:b:t:p:o:f:i:w:x:n:d:u:e:a:m:g:h: flag
+while getopts r:s:c:j:m:b:t:p:o:f:i:w:x:n:d:u:e:a:k:g:h: flag
 do
     case "${flag}" in
         r) TAR_ROI=${OPTARG};;
         s) TAR_SUBJECTs=${OPTARG};;
         c) SRC_ROI=${OPTARG};;
         j) SRC_SUBJECTs=${OPTARG};;
+        m) ALIGNMENT_METHOD=${OPTARG};;
         b) BIDS_ROOT=${OPTARG};;
         t) TASK=${OPTARG};;
         p) PHONEME_IDX=${OPTARG};;
@@ -54,7 +56,7 @@ do
         u) SUFFIX=${OPTARG};;
         e) EXTENSION=${OPTARG};;
         a) DATATYPE=${OPTARG};;
-        m) RANDOM_DATA=${OPTARG};;
+        k) RANDOM_DATA=${OPTARG};;
         g) TAR_IN_TRAIN=${OPTARG};;
         h) OUTPUT_SUFFIX=${OPTARG};;
     esac

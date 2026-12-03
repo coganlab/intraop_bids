@@ -4,6 +4,8 @@
 #SBATCH -p common,scavenger,coganlab-gpu
 #SBATCH -c 20
 #SBATCH --mem=200G
+#SBATCH --mail-user=zac.spalding@duke.edu
+#SBATCH --mail-type=FAIL
 
 # ----------------------------
 # Load environment
@@ -19,6 +21,7 @@ BIDS_ROOT="/hpc/home/zms14/cworkspace/BIDS_1.0_Lexical_µECoG/BIDS/derivatives/e
 TASK="lexical"
 PHONEME_IDX=-1
 CROSS_SUBJECTS=""
+ALIGNMENT_METHOD="cca"
 N_FOLDS=20
 N_ITER=10
 TW_MIN=""
@@ -29,7 +32,7 @@ EXTENSION=".fif"
 DATATYPE="epoch(band)(power)"
 OUTPUT_SUFFIX=""
 
-while getopts s:b:t:p:c:f:i:w:x:n:d:u:e:a:h: flag
+while getopts s:b:t:p:c:m:f:i:w:x:n:d:u:e:a:h: flag
 do
     case "${flag}" in
         s) SUBJECT=${OPTARG};;
@@ -37,6 +40,7 @@ do
         t) TASK=${OPTARG};;
         p) PHONEME_IDX=${OPTARG};;
         c) CROSS_SUBJECTS=${OPTARG};;
+        m) ALIGNMENT_METHOD=${OPTARG};;
         f) N_FOLDS=${OPTARG};;
         i) N_ITER=${OPTARG};;
         w) TW_MIN=${OPTARG};;
@@ -78,6 +82,7 @@ python decode_crossPt_phonemes.py \
     task=${TASK} \
     phoneme_idx=${PHONEME_IDX} \
     "cross_patients=[${CROSS_SUBJECTS}]" \
+    alignment_method=${ALIGNMENT_METHOD} \
     n_phons=${N_PHONS} \
     n_folds=${N_FOLDS} \
     n_iter=${N_ITER} \

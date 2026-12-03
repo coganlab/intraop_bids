@@ -13,24 +13,37 @@ join () {
 # phonemeIdx=-1
 
 
-tar_subj_arr=("D0019" "D0022" "D0023" "D0024" "D0025" "D0028" "D0029" "D0035"
-              "D0040" "D0041" "D0042" "D0045" "D0049" "D0052" "D0053" "D0054" "D0055"
-              "D0056" "D0057" "D0058" "D0059" "D0060" "D0061" "D0063" "D0064" "D0066"
-              "D0067" "D0068" "D0069" "D0070" "D0071" "D0073" "D0075" "D0077"
-              "D0079" "D0084" "D0085" "D0086" "D0088" "D0091" "D0092" "D0093"
-              "D0095" "D0096" "D0100" "D0102" "D0103")
-src_subj_arr=("D0019" "D0022" "D0023" "D0024" "D0025" "D0028" "D0029" "D0035"
-              "D0040" "D0041" "D0042" "D0045" "D0049" "D0052" "D0053" "D0054" "D0055"
-              "D0056" "D0057" "D0058" "D0059" "D0060" "D0061" "D0063" "D0064" "D0066"
-              "D0067" "D0068" "D0069" "D0070" "D0071" "D0073" "D0075" "D0077"
-              "D0079" "D0084" "D0085" "D0086" "D0088" "D0091" "D0092" "D0093"
-              "D0095" "D0096" "D0100" "D0102" "D0103")
+# tar_subj_arr=("D0019" "D0022" "D0023" "D0024" "D0025" "D0028" "D0029" "D0035"
+#               "D0040" "D0041" "D0042" "D0045" "D0049" "D0052" "D0053" "D0054" "D0055"
+#               "D0056" "D0057" "D0058" "D0059" "D0060" "D0061" "D0063" "D0064" "D0066"
+#               "D0067" "D0068" "D0069" "D0070" "D0071" "D0073" "D0075" "D0077"
+#               "D0079" "D0084" "D0085" "D0086" "D0088" "D0091" "D0092" "D0093"
+#               "D0095" "D0096" "D0100" "D0102" "D0103")
+# src_subj_arr=("D0019" "D0022" "D0023" "D0024" "D0025" "D0028" "D0029" "D0035"
+#               "D0040" "D0041" "D0042" "D0045" "D0049" "D0052" "D0053" "D0054" "D0055"
+#               "D0056" "D0057" "D0058" "D0059" "D0060" "D0061" "D0063" "D0064" "D0066"
+#               "D0067" "D0068" "D0069" "D0070" "D0071" "D0073" "D0075" "D0077"
+#               "D0079" "D0084" "D0085" "D0086" "D0088" "D0091" "D0092" "D0093"
+#               "D0095" "D0096" "D0100" "D0102" "D0103")
+tar_subj_arr=("D0023" "D0024" "D0025" "D0028" "D0029" "D0035" "D0041" "D0042" 
+              "D0045" "D0049" "D0052" "D0053" "D0054" "D0055" "D0056" "D0057" 
+              "D0058" "D0059" "D0060" "D0061" "D0063" "D0064" "D0066" "D0067"
+              "D0068" "D0069" "D0070" "D0071" "D0073" "D0075" "D0077" "D0079"
+              "D0084" "D0085" "D0086" "D0088" "D0091" "D0092" "D0093" "D0095"
+              "D0096" "D0103")
+src_subj_arr=("D0023" "D0024" "D0025" "D0028" "D0029" "D0035" "D0041" "D0042" 
+              "D0045" "D0049" "D0052" "D0053" "D0054" "D0055" "D0056" "D0057" 
+              "D0058" "D0059" "D0060" "D0061" "D0063" "D0064" "D0066" "D0067"
+              "D0068" "D0069" "D0070" "D0071" "D0073" "D0075" "D0077" "D0079"
+              "D0084" "D0085" "D0086" "D0088" "D0091" "D0092" "D0093" "D0095"
+              "D0096" "D0103")
 # subj_arr=("D0028" "D0040" "D0042" "D0049" "D0052" "D0055" "D0064" "D0068" "D0069" "D0075" "D0079" "D0084" "D0092" "D0095" "D0096")
 # subj_arr=("D0028" "D0040" "D0042" "D0049" "D0052" "D0055" "D0064" "D0068" "D0069" "D0075" "D0079" "D0084" "D0092" "D0096")
 # subj_arr=("D0095")
 task="PhonemeSequence"
 # bids_root="/hpc/home/zms14/cworkspace/BIDS-1.4_Phoneme_sequencing/BIDS/derivatives/epoch(CAR)"
 bids_root="/hpc/home/zms14/cworkspace/BIDS-1.4_Phoneme_sequencing/BIDS/derivatives/epoch(phonemeLevel)(CAR)"
+# bids_root="/hpc/home/zms14/cworkspace/BIDS-1.4_Phoneme_sequencing/BIDS/derivatives/epoch(phonemeLevel)(bipolar)"
 # results_dir="/hpc/home/zms14/cworkspace/BIDS-1.4_Phoneme_sequencing/BIDS/derivatives/decoding"
 # phonemeIdx=(-1 1 2 3)
 # phonemeIdx=(1 2 3)
@@ -38,16 +51,18 @@ phonemeIdx=(-1)
 n_phons=3
 
 # target_rois=("SMC")
-target_rois=("SMC" "Auditory" "PosteriorTemporal" "VentralTemporal" "AnteriorTemporal" "InferiorFrontal"
+target_rois=("SMC" "Auditory" "MiddleTemporal" "InferiorTemporal" "AnteriorTemporal" "InferiorFrontal"
              "PremotorFrontal" "Orbitofrontal" "InferiorParietal" "SuperiorParietal" "Insula"
              "Cingulate" "Occipital")
-source_rois=("SMC" "Auditory" "PosteriorTemporal" "VentralTemporal" "AnteriorTemporal" "InferiorFrontal"
+source_rois=("SMC" "Auditory" "MiddleTemporal" "InferiorTemporal" "AnteriorTemporal" "InferiorFrontal"
              "PremotorFrontal" "Orbitofrontal" "InferiorParietal" "SuperiorParietal" "Insula"
              "Cingulate" "Occipital")
 # source_rois=("Auditory")
 # target_rois=("Audtiory")
 # source_rois=("SMC")
 
+alignment_method="cca"  # Options: 'cca', 'unaligned'
+# alignment_method="unaligned"
 random_data=false
 # random_data=true
 tar_in_train=true
@@ -70,8 +85,8 @@ extension=".fif"
 output_suffix=""
 # output_suffix="noTar"
 
-datatype="epoch(band)(power)(sig)"
-# datatype="epoch(band)(power)"
+# datatype="epoch(band)(power)(sig)"
+datatype="epoch(band)(power)"
 
 mem=200G
 if [[ $datatype == *"sig"* ]]; then
@@ -95,15 +110,15 @@ for roi in "${target_rois[@]}"; do
                 echo "----------------------------------------"
                 # echo "Creating cross-ROI decoding job from ROI(s) ${src_roi_str} to ROI ${roi}, task_period ${task_period}, phonemeIdx ${phon}"  
                 echo "Creating cross-ROI decoding job from ROI(s) ${src_roi} to ROI ${roi}, task_period ${task_period}, phonemeIdx ${phon}"  
-                job_name="${roi}_${task_period}_${phon}_${poolTask}_decode_crossROI"
+                job_name="${roi}_${task_period}_${phon}_decode_crossROI"
                 echo $job_name
                 sbatch -J $job_name --mem=$mem run_crossROI_decoder.sh \
                     -r ${roi} -c ${src_roi} -s ${tar_subj_str} -j ${src_subj_str}\
-                    -b "${bids_root}" -t ${task} \
+                    -b "${bids_root}" -t ${task}  -m ${alignment_method} \
                     -p ${phon} -f ${nFolds} -i ${nIter} \
                     -w ${twMin} -x ${twMax} -n ${n_phons} \
                     -d ${description} -u ${suffix} -e ${extension} \
-                    -a "${datatype}" -m "${random_data}" -g "${tar_in_train}" \
+                    -a "${datatype}" -k "${random_data}" -g "${tar_in_train}" \
                     -h "${output_suffix}"
                 echo "----------------------------------------"
             done
