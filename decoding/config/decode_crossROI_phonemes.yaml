@@ -5,33 +5,41 @@ phoneme_idx: -1    # -1 for all phonemes, 1..N for specific position
 n_phons: 3 # number of phonemes in target, cross-patient are still decided on the fly to allow pooling with various phoneme amounts
 pool_task: all     # phoneme | lexical | all
 
-
 roi_dict:
     SMC: [
         "G_precentral",
         "G_postcentral",
-        "S_central"
-    ]
+        "S_central",
+        "G_and_S_subcentral",
+        "S_postcentral",
+        "G_and_S_paracentral",
+        "S_precentral-inf-part",
+        "S_precentral-sup-part"
+        ]
     Auditory: [
         "G_temp_sup-Plan_tempo",
         "G_temp_sup-Lateral",
         "G_temp_sup-Plan_polar",
         "S_temporal_sup",
-        "S_temporal_transverse"
+        "S_temporal_transverse",
+        "G_temp_sup-G_T_transv",
     ]
     # Temporal language and association
-    PosteriorTemporal: [
-        "G_temp_middle",
-        "S_temporal_inf"
+    MiddleTemporal: [
+        "G_temporal_middle",
+        "S_temporal_inf",
+        "S_occipital_ant",
     ]
     VentralTemporal: [
-        "G_temp_inf",
+        "G_temporal_inf",
         "G_oc-temp_lat-fusifor",
-        "G_oc-temp_med-Lingual"
+        "G_oc-temp_med-Lingual",
+        "S_oc-temp_lat",
     ]
     AnteriorTemporal: [
         "Pole_temporal",
-        "G_parahippocampal"
+        # "G_parahippocampal"
+        "G_oc-temp_med-Parahip"
     ]
     # Frontal
     InferiorFrontal: [
@@ -39,7 +47,7 @@ roi_dict:
         "G_front_inf-Triangul",
         "S_front_inf"
     ]
-    PremotorFrontal: [
+    SuperiorFrontal: [
         "G_front_middle",
         "G_front_sup",
         "S_front_middle",
@@ -50,7 +58,8 @@ roi_dict:
         "G_orbital",
         "G_rectus",
         "S_orbital_lateral",
-        "S_orbital_medial"
+        # "S_orbital_medial"
+        "S_orbital_med-olfact"
     ]
     # Parietal
     InferiorParietal: [
@@ -65,24 +74,31 @@ roi_dict:
     # Other speech-related association areas
     Insula: [
         "G_insular_short",
-        "G_insular_long",
+        # "G_insular_long",
+        "G_Ins_lg_and_S_cent_ins",
         "S_circular_insula_ant",
         "S_circular_insula_sup",
         "S_circular_insula_inf"
     ]
     Cingulate: [
-        "G_and_S_cingul-Ant",
+        "G_and_S_cingul-Ant",   
         "G_and_S_cingul-Mid-Ant",
         "G_and_S_cingul-Mid-Post",
-        "G_and_S_cingul-Post"
+        "G_cingul-Post-dorsal",
+       " G_cingul-Post-ventral",
+        # "G_and_S_cingul-Post"
     ]
     # Occipital
     Occipital: [
         "G_occipital_sup",
         "G_occipital_middle",
-        "G_occipital_inf",
+        # "G_occipital_inf",
+        "G_and_S_occipital_inf",
         "G_cuneus",
-        "S_calcarine"
+        "S_calcarine",
+        "S_oc_middle_and_Lunatus",
+        "Pole_occipital",
+        "S_oc_sup_and_transversal",
     ]
 hemi:
   - "lh"
@@ -116,6 +132,7 @@ suffix: highGamma
 extension: .fif
 datatype: "epoch(band)(power)"
 
+alignment_method: cca  # Options: 'cca', 'unaligned'
 random_data: false
 tar_in_train: true
 
