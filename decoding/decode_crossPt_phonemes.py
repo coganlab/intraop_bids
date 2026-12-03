@@ -36,13 +36,57 @@ PS2ARPA = {
     'b': 'B', 'p': 'P', 'v': 'V', 'g': 'G', 'k': 'K',
     'UH': 'UW', 'AE': 'EH'
 }
-TARGET_EVENT_ID = {
-    'AA': 1, 'AE': 2, 'AH': 3, 'AO': 4, 'AY': 5, 'B': 6, 'D': 7,
-    'EH': 8, 'EY': 9, 'F': 10, 'G': 11, 'HH': 12, 'IH': 13,
-    'IY': 14, 'JH': 15, 'K': 16, 'L': 17, 'M': 18, 'N': 19,
-    'OW': 20, 'P': 21, 'R': 22, 'S': 23, 'T': 24, 'UW': 25,
-    'V': 26, 'W': 27, 'Z': 28,
+# TARGET_EVENT_ID = {
+#     'AA': 1, 'AE': 2, 'AH': 3, 'AO': 4, 'AY': 5, 'B': 6, 'D': 7,
+#     'EH': 8, 'EY': 9, 'F': 10, 'G': 11, 'HH': 12, 'IH': 13,
+#     'IY': 14, 'JH': 15, 'K': 16, 'L': 17, 'M': 18, 'N': 19,
+#     'OW': 20, 'P': 21, 'R': 22, 'S': 23, 'T': 24, 'UW': 25,
+#     'V': 26, 'W': 27, 'Z': 28,
+# }
+
+PHONEMES = (
+    # Bilabial
+    'P', 'B', 'M',
+    # Labiodental
+    'F', 'V',
+    # Dental
+    'TH', 'DH',
+    # Alveolar
+    'T', 'D', 'N',
+    'S', 'Z',
+    # Postalveolar
+    'CH', 'JH',
+    'SH', 'ZH',
+    # Velar
+    'NG', 'K', 'G',
+    # Palatal
+    'Y',
+    # Alveolar / postalveolar approximants
+    'L', 'R',
+    # Labial-velar
+    'W',
+    # Glottal
+    'HH',
+    # Front vowels (high -> low)
+    'IY', 'IH', 'EY', 'EH', 'AE',
+    # Central vowels
+    'AH', 'ER',
+    # Back vowels (high -> low)
+    'UW', 'UH', 'OW', 'AO', 'AA',
+    # Diphthongs
+    'AY', 'AW', 'OY',
+)
+
+PHONEME_TO_EVENT = {
+    phoneme: i
+    for i, phoneme in enumerate(PHONEMES, start=1)
 }
+
+EVENT_TO_PHONEME = {
+    event: phoneme
+    for phoneme, event in PHONEME_TO_EVENT.items()
+}
+
 
 
 def load_dataset(pt, bids_root, phoneme_idx, tw, elec_rois=None,
@@ -69,7 +113,7 @@ def load_seeg_dataset(pt, bids_root, align_label_method, tw,
 
     * return ``X`` aligned to response onset (the word epoch as-is), and
     * return ``y`` marking every phoneme in the word (not just P1), converted
-      to the shared ARPAbet id space (``TARGET_EVENT_ID``) by tokenizing the
+      to the shared ARPAbet id space (``PHONEME_TO_EVENT``) by tokenizing the
       word codeword (``Word/Response/LS/uga`` -> ``uga`` -> ``['u','g','a']``
       -> ``['UH','G','AA']`` -> ids).
 
@@ -101,7 +145,7 @@ def load_seeg_dataset(pt, bids_root, align_label_method, tw,
     for code, label in dataset.label_dict.items():
         codeword = label.split('/')[-1]
         arpa = [PS2ARPA.get(t, t) for t in _tokenize_codeword(codeword)]
-        code2seq[int(code)] = [TARGET_EVENT_ID[a] for a in arpa]
+        code2seq[int(code)] = [PHONEME_TO_EVENT[a] for a in arpa]
 
     seqs = [code2seq[int(c)] for c in y_codes]
     seq_lens = {len(s) for s in seqs}
@@ -185,7 +229,7 @@ def load_subject_data(bids_root, subject, phoneme_idx, n_phons=3,
 
     label_phons = [dataset.label_dict[lab] for lab in y]
     label_phons = [PS2ARPA.get(p, p) for p in label_phons]
-    y = np.array([TARGET_EVENT_ID[p] for p in label_phons])
+    y = np.array([PHONEME_TO_EVENT[p] for p in label_phons])
 
     return X, y, dataset.twEpoch
 
@@ -348,6 +392,15 @@ def aligned_decode(X_tar, y_tar, y_align_tar=None, aligner=None,
     return scores, y_pred_all
 
 
+def _get_aligner(method):
+    if method == 'cca':
+        return AlignCCA
+    elif method == 'unaligned':
+        return None
+    else:
+        raise ValueError(f"Unknown alignment method: {method}")
+
+
 @hydra.main(version_base=None, config_path="config",
             config_name="decode_crossPt_phonemes")
 def main(cfg: DictConfig) -> None:
@@ -402,11 +455,13 @@ def main(cfg: DictConfig) -> None:
     pca = DimRedReshape(PCA, n_components=cfg.pca_variance_decode)
     model = make_pipeline(imputer, pca, clf)
 
+    aligner = _get_aligner(cfg.alignment_method)
+
     logger.info(f'Running cross-patient decoding ({cfg.n_iter} iterations, '
                 f'{cfg.n_folds} folds, {len(other_subjects)} source patients)')
     scores, y_pred_all = aligned_decode(
         X_tar, y_tar, y_align_tar,
-        aligner=AlignCCA,
+        aligner=aligner,
         X_src=X_src, y_src=y_src, y_align_src=y_align_src,
         full_tw=tw_epoch, align_tw=tw_epoch, decode_tw=decode_tw,
         n_folds=cfg.n_folds, n_iter=cfg.n_iter,
@@ -425,8 +480,11 @@ def main(cfg: DictConfig) -> None:
     else:
         results_root = bids_root.parent / 'decoding'
 
+    descriptor = f'decode({cfg.alignment_method})(crossPatient)'
+    if cfg.compute_chance:
+        descriptor += '(chance)'
     outpath = build_output_path(
-        results_root, 'decode(cca)(crossPatient)', cfg.patient, cfg.task,
+        results_root, descriptor, cfg.patient, cfg.task,
         cfg.description, cfg.datatype, cfg.suffix, decode_tw, cfg.phoneme_idx,
         other_subjects=other_subjects, tw_epoch=tw_epoch,
         output_suffix=cfg.output_suffix)

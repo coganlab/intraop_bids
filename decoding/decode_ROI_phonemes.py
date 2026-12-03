@@ -29,15 +29,59 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 PS2ARPA = {
-    'a': 'AA', 'ae': 'EH', 'i': 'IY', 'u': 'UH',
+    'a': 'AA', 'ae': 'EH', 'i': 'IY', 'u': 'UW',
     'b': 'B', 'p': 'P', 'v': 'V', 'g': 'G', 'k': 'K',
+    'UH': 'UW', 'AE': 'EH'
 }
-TARGET_EVENT_ID = {
-    'AA': 1, 'AE': 2, 'AH': 3, 'AO': 4, 'AY': 5, 'B': 6, 'D': 7,
-    'EH': 8, 'EY': 9, 'F': 10, 'G': 11, 'HH': 12, 'IH': 13,
-    'IY': 14, 'JH': 15, 'K': 16, 'L': 17, 'M': 18, 'N': 19,
-    'OW': 20, 'P': 21, 'R': 22, 'S': 23, 'T': 24, 'UH': 25,
-    'V': 26, 'W': 27, 'Z': 28,
+# TARGET_EVENT_ID = {
+#     'AA': 1, 'AE': 2, 'AH': 3, 'AO': 4, 'AY': 5, 'B': 6, 'D': 7,
+#     'EH': 8, 'EY': 9, 'F': 10, 'G': 11, 'HH': 12, 'IH': 13,
+#     'IY': 14, 'JH': 15, 'K': 16, 'L': 17, 'M': 18, 'N': 19,
+#     'OW': 20, 'P': 21, 'R': 22, 'S': 23, 'T': 24, 'UW': 25,
+#     'V': 26, 'W': 27, 'Z': 28,
+# }
+
+PHONEMES = (
+    # Bilabial
+    'P', 'B', 'M',
+    # Labiodental
+    'F', 'V',
+    # Dental
+    'TH', 'DH',
+    # Alveolar
+    'T', 'D', 'N',
+    'S', 'Z',
+    # Postalveolar
+    'CH', 'JH',
+    'SH', 'ZH',
+    # Velar
+    'NG', 'K', 'G',
+    # Palatal
+    'Y',
+    # Alveolar / postalveolar approximants
+    'L', 'R',
+    # Labial-velar
+    'W',
+    # Glottal
+    'HH',
+    # Front vowels (high -> low)
+    'IY', 'IH', 'EY', 'EH', 'AE',
+    # Central vowels
+    'AH', 'ER',
+    # Back vowels (high -> low)
+    'UW', 'UH', 'OW', 'AO', 'AA',
+    # Diphthongs
+    'AY', 'AW', 'OY',
+)
+
+PHONEME_TO_EVENT = {
+    phoneme: i
+    for i, phoneme in enumerate(PHONEMES, start=1)
+}
+
+EVENT_TO_PHONEME = {
+    event: phoneme
+    for phoneme, event in PHONEME_TO_EVENT.items()
 }
 
 
@@ -156,7 +200,7 @@ def load_subject_data(bids_root, subject, phoneme_idx, n_phons=3,
 
     label_phons = [dataset.label_dict[lab] for lab in y]
     label_phons = [PS2ARPA.get(p, p) for p in label_phons]
-    y = np.array([TARGET_EVENT_ID[p] for p in label_phons])
+    y = np.array([PHONEME_TO_EVENT[p] for p in label_phons])
 
     return X, y, dataset.twEpoch
 
